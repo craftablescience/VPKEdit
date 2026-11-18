@@ -92,8 +92,8 @@ QString VKeyValuesPreview::setData(QWidget* preview_, const QString&, const quin
 		case kvpp::DMX::ENCODING_KEYVALUES2_FLAT:     encodingType = "keyvalues2_flat";  break;
 		case kvpp::DMX::ENCODING_KEYVALUES2_NOIDS:    encodingType = "keyvalues2_noids"; break;
 	}
-	root->setText(0, QString{"%1 \"%2\"%3 v%4, %5 %6 v%7"}
-		.arg(tr("Encoding"), encodingType, encodingTypeOld ? QString{" (%1)"}.arg(tr("Old")) : "")
+	root->setText(0, QString{R"(%1 "%2"%3 v%4 | %5 "%6" v%7)"}
+		.arg(tr("Encoding"), encodingType, encodingTypeOld ? QString{" (%1)"}.arg(tr("old")) : "")
 		.arg(dmx->getEncodingVersion())
 		.arg(tr("Format"), QString{dmx->getFormatType().data()}.toUpper())
 		.arg(dmx->getFormatVersion()));

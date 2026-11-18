@@ -2,7 +2,7 @@
   "name": "KeyValues",
   "versionMajor": 1,
   "versionMinor": 0,
-  "versionPatch": 0,
+  "versionPatch": 1,
   "author": "craftablescience",
   "description": "Provides previews for KeyValues 1 binary and DMX (datamodel exchange) files.",
   "links": {
