@@ -4,5 +4,6 @@
         <file>icons/button_kofi.png</file>
         <file>icons/error.png</file>
         <file>icons/error_greyscale.png</file>
+        <file>icons/missing.png</file>
     </qresource>
 </RCC>

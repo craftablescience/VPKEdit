@@ -3,6 +3,7 @@
 #include <QMainWindow>
 
 class QLineEdit;
+class QMenu;
 class QSplitter;
 
 class VEntryTreeView;
@@ -15,15 +16,21 @@ class VMainWindow : public QMainWindow {
 public:
 	VMainWindow();
 
+	void openPackFile(QString relativeDir = {});
+
 	void addPackFile(const QString& path) const;
 
 signals:
 	void themeUpdated();
 
 protected:
+	void rebuildOpenInMenu();
+
 	void dragEnterEvent(QDragEnterEvent* event) override;
 
 	void dropEvent(QDropEvent* event) override;
+
+	QMenu* openRelativeToMenu;
 
 	QLineEdit* entryTreeSearch;
 	VEntryTreeView* entryTreeView;

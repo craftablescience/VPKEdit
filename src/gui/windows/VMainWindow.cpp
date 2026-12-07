@@ -1,5 +1,10 @@
+// ReSharper disable CppUnusedIncludeDirective
+
 #include "VMainWindow.hpp"
 
+#include <fstream>
+
+#include <kvpp/KV1.h>
 #include <QActionGroup>
 #include <QApplication>
 #include <QDesktopServices>
@@ -16,12 +21,14 @@
 #include <QStyleFactory>
 #include <QTimer>
 #include <QVBoxLayout>
+#include <steampp/steampp.h>
 
 #include "Config.hpp"
 
 #include "dialogs/VCreditsDialog.hpp"
 #include "dialogs/VPluginDialog.hpp"
 #include "utility/VDiscordPresence.hpp"
+#include "utility/VImageLoader.hpp"
 #include "utility/VSettings.hpp"
 #include "widgets/previews/VPreviewDirectoryParent.hpp"
 #include "widgets/VEntryTreeView.hpp"
@@ -49,15 +56,10 @@ VMainWindow::VMainWindow() {
 
 	auto* fileMenu = this->menuBar()->addMenu(tr("&File"));
 
-	fileMenu->addAction(this->style()->standardIcon(QStyle::SP_DirIcon), tr("&Open"), Qt::CTRL | Qt::Key_O, [this] {
-		// todo: proper extensions
-		if (const auto files = QFileDialog::getOpenFileNames(this, tr("Open Files"), VSettings::get<QString>(VSettings::STR_DEFAULT_OPEN_OR_SAVE_DIALOG_DIR), QString{"%1 (*.bsp *.gma *.vpk *.zip);;%2 (*)"}.arg("Pack File Formats", "All Files")); !files.empty()) {
-			VSettings::set(VSettings::STR_DEFAULT_OPEN_OR_SAVE_DIALOG_DIR, QFileInfo{files.last()}.canonicalPath());
-			for (const auto& file : files) {
-				this->addPackFile(file);
-			}
-		}
-	});
+	fileMenu->addAction(this->style()->standardIcon(QStyle::SP_DirIcon), tr("&Open"), Qt::CTRL | Qt::Key_O, [this] { VMainWindow::openPackFile(); });
+
+	this->openRelativeToMenu = fileMenu->addMenu(this->style()->standardIcon(QStyle::SP_DirLinkIcon), tr("Open In..."));
+	this->rebuildOpenInMenu();
 
 	fileMenu->addSeparator();
 
@@ -65,9 +67,7 @@ VMainWindow::VMainWindow() {
 		QDesktopServices::openUrl({"https://ko-fi.com/craftablescience"});
 	});
 
-	fileMenu->addAction(this->style()->standardIcon(QStyle::SP_DialogCancelButton), tr("&Quit"), QKeySequence::Quit, [this] {
-		this->close();
-	});
+	fileMenu->addAction(this->style()->standardIcon(QStyle::SP_DialogCancelButton), tr("&Quit"), QKeySequence::Quit, [this] { this->close(); });
 
 	// --- Edit menu ---
 
@@ -141,6 +141,13 @@ VMainWindow::VMainWindow() {
 	if (VSettings::get<bool>(VSettings::BOOL_ENABLE_DISCORD_RICH_PRESENCE)) {
 		setupDiscordRichPresence();
 	}
+
+	auto* steamScannerEnableAction = generalMenu->addAction(tr("Enable Steam Scanner"), [this] {
+		VSettings::invert(VSettings::BOOL_ENABLE_STEAM_SCANNER);
+		this->rebuildOpenInMenu();
+	});
+	steamScannerEnableAction->setCheckable(true);
+	steamScannerEnableAction->setChecked(VSettings::get<bool>(VSettings::BOOL_ENABLE_STEAM_SCANNER));
 
 	auto* entryListMenu = optionsMenu->addMenu(this->style()->standardIcon(QStyle::SP_FileDialogDetailedView), tr("&Entry Tree"));
 
@@ -265,17 +272,128 @@ VMainWindow::VMainWindow() {
 	discordUpdateTimer->start(20);
 
 	this->setAcceptDrops(true);
+}
 
-	// todo: testing
-	this->addPackFile("/home/lxlewis/Downloads/cfg.zip");
-	//this->addPackFile("/home/lxlewis/Downloads/Reduced_CSDK_12/game/core/shaders_vulkan_dir.vpk");
-	this->addPackFile("/home/lxlewis/Steam/steamapps/common/Half-Life 2/hl2/hl2_textures_dir.vpk");
-	//this->addPackFile("/home/lxlewis/Steam/steamapps/common/Counter-Strike Global Offensive/game/csgo/pak01_dir.vpk");
-	this->addPackFile("/home/lxlewis/Downloads/Alan Walker - Spectre.zip");
+void VMainWindow::openPackFile(QString relativeDir) {
+	if (relativeDir.isEmpty()) {
+		relativeDir = VSettings::get<QString>(VSettings::STR_DEFAULT_OPEN_OR_SAVE_DIALOG_DIR);
+	}
+
+	const auto supportedExtensions = vpkpp::PackFile::getOpenableExtensions();
+	QString filter = "(";
+	for (uint64_t i = 0; i < supportedExtensions.size(); i++) {
+		if (i != 0) {
+			filter += ' ';
+		}
+		filter += ('*' + supportedExtensions[i]).c_str();
+	}
+	filter += ")";
+
+	if (const auto files = QFileDialog::getOpenFileNames(this, tr("Open Files"), relativeDir, QString{"%1 %2;;%3 (*)"}.arg("Pack File Formats", filter, "All Files")); !files.empty()) {
+		VSettings::set(VSettings::STR_DEFAULT_OPEN_OR_SAVE_DIALOG_DIR, QFileInfo{files.last()}.canonicalPath());
+		for (const auto& file : files) {
+			this->addPackFile(file);
+		}
+	}
 }
 
 void VMainWindow::addPackFile(const QString& path) const {
 	this->entryTreeView->addPackFile(path);
+}
+
+void VMainWindow::rebuildOpenInMenu() {
+	this->openRelativeToMenu->clear();
+	this->openRelativeToMenu->setDisabled(true);
+
+	// todo: thread this again
+	QList<std::tuple<QString, QIcon, QDir>> supportedGames;
+	if (!VSettings::get<bool>(VSettings::BOOL_ENABLE_STEAM_SCANNER)) {
+		return;
+	}
+
+	steampp::Steam steam;
+	if (!steam) {
+		return;
+	}
+
+	// Add Steam games
+	for (auto appID : steam.getInstalledApps()) {
+		static constexpr std::array hardcodedSupportedAppIDs{
+			6880u,   // Just Cause 1 Demo
+			6930u,   // Just Cause 1
+			413410u, // Danganronpa 1
+			413420u, // Danganronpa 2
+			610860u, // Shogo Mobile Armor Division
+		};
+		if (std::ranges::find(hardcodedSupportedAppIDs, appID) != std::end(hardcodedSupportedAppIDs) || steam.isAppUsingGoldSrcEngine(appID) || steam.isAppUsingSourceEngine(appID) || steam.isAppUsingSource2Engine(appID)) {
+			supportedGames.emplace_back(steam.getAppName(appID).data(), QIcon{QPixmap::fromImage(VImageLoader::load(steam.getAppIconPath(appID).string().c_str()))}, steam.getAppInstallDir(appID).string().c_str());
+		}
+	}
+
+	// Add mods in the sourcemods directory
+	for (const auto& modDir : std::filesystem::directory_iterator{steam.getSourceModDir(), std::filesystem::directory_options::skip_permission_denied | std::filesystem::directory_options::follow_directory_symlink}) {
+		if (!modDir.is_directory()) {
+			continue;
+		}
+
+		const auto gameInfoPath = (modDir.path() / "gameinfo.txt").string();
+		if (!std::filesystem::exists(gameInfoPath)) {
+			continue;
+		}
+
+		std::ifstream gameInfoFile{gameInfoPath};
+		auto gameInfoSize = std::filesystem::file_size(gameInfoPath);
+		std::string gameInfoData;
+		gameInfoData.resize(gameInfoSize);
+		gameInfoFile.read(gameInfoData.data(), static_cast<std::streamsize>(gameInfoSize));
+
+		kvpp::KV1 gameInfoRoot{gameInfoData};
+		if (gameInfoRoot.isInvalid()) {
+			continue;
+		}
+		const auto& gameInfo = gameInfoRoot["GameInfo"];
+		if (gameInfo.isInvalid()) {
+			continue;
+		}
+		const auto& gameInfoName = gameInfo["game"];
+		const auto& gameInfoIconPath = gameInfo["icon"];
+
+		std::string modName;
+		if (!gameInfoName.isInvalid()) {
+			modName = gameInfoName.getValue();
+		} else {
+			modName = std::filesystem::path{gameInfoPath}.parent_path().filename().string();
+		}
+
+		std::string modIconPath;
+		if (!gameInfoIconPath.isInvalid()) {
+			if (auto modIconBigPath = modDir.path() / (std::string{gameInfoIconPath.getValue()} + "_big.tga"); std::filesystem::exists(modIconBigPath)) {
+				modIconPath = modIconBigPath.string();
+			} else if (auto modIconRegularPath = modDir.path() / (std::string{gameInfoIconPath.getValue()} + ".tga"); std::filesystem::exists(modIconRegularPath)) {
+				modIconPath = modIconRegularPath.string();
+			}
+		}
+
+		supportedGames.emplace_back(modName.c_str(), QIcon{QPixmap::fromImage(VImageLoader::load(modIconPath.c_str()))}, modDir.path().string().c_str());
+	}
+
+	// Replace & with && in game names
+	for (auto& games : supportedGames) {
+		// Having an & before a character makes that the shortcut character and hides the &, so we need to escape it
+		std::get<0>(games).replace("&", "&&");
+	}
+
+	// Sort games and set menu
+	std::ranges::sort(supportedGames, [](const auto& lhs, const auto& rhs) {
+		return std::get<0>(lhs) < std::get<0>(rhs);
+	});
+	this->openRelativeToMenu->setDisabled(false);
+	for (const auto& [gameName, gameIcon, gameLocation] : supportedGames) {
+		const auto relativeDirectory = gameLocation.path();
+		this->openRelativeToMenu->addAction(gameIcon, gameName, [this, relativeDirectory] {
+			this->openPackFile(relativeDirectory);
+		});
+	}
 }
 
 void VMainWindow::dragEnterEvent(QDragEnterEvent* event) {

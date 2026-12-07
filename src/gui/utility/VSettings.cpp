@@ -24,6 +24,10 @@ void VSettings::setup(QSettings& settings_) {
 		settings->setValue(BOOL_ENABLE_DISCORD_RICH_PRESENCE, true);
 	}
 
+	if (!settings->contains(BOOL_ENABLE_STEAM_SCANNER)) {
+		settings->setValue(BOOL_ENABLE_STEAM_SCANNER, true);
+	}
+
 	if (!settings->contains(BOOL_ENTRY_TREE_HIDE_ICONS)) {
 		settings->setValue(BOOL_ENTRY_TREE_HIDE_ICONS, false);
 	}

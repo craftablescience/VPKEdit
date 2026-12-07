@@ -24,6 +24,8 @@ set(${PROJECT_NAME}_SOURCES
         "${CMAKE_CURRENT_LIST_DIR}/utility/VDiscordPresence.hpp"
         "${CMAKE_CURRENT_LIST_DIR}/utility/VHorizontalTabStyle.cpp"
         "${CMAKE_CURRENT_LIST_DIR}/utility/VHorizontalTabStyle.hpp"
+        "${CMAKE_CURRENT_LIST_DIR}/utility/VImageLoader.cpp"
+        "${CMAKE_CURRENT_LIST_DIR}/utility/VImageLoader.hpp"
         "${CMAKE_CURRENT_LIST_DIR}/utility/VSettings.cpp"
         "${CMAKE_CURRENT_LIST_DIR}/utility/VSettings.hpp"
 
@@ -57,7 +59,7 @@ endif()
 
 target_include_directories(${PROJECT_NAME} PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src/cli" "${CMAKE_CURRENT_SOURCE_DIR}/src/common" "${CMAKE_CURRENT_SOURCE_DIR}/src/gui")
 
-target_link_libraries(${PROJECT_NAME} PRIVATE discord-rpc sourcepp::bsppp sourcepp::vpkpp sourcepp::vtfpp)
+target_link_libraries(${PROJECT_NAME} PRIVATE discord-rpc sourcepp::bsppp sourcepp::steampp sourcepp::vpkpp sourcepp::vtfpp)
 
 file(GLOB ${PROJECT_NAME}_I18N_TS_FILES "${CMAKE_CURRENT_SOURCE_DIR}/res/i18n/${PROJECT_NAME}_*.ts")
 list(APPEND ${PROJECT_NAME}_I18N_TS_FILES "${CMAKE_CURRENT_SOURCE_DIR}/res/i18n/base/${PROJECT_NAME}_en.ts")
